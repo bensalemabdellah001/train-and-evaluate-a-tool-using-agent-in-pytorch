@@ -264,8 +264,22 @@ class ToolLM(nn.Module):
             x = block(x, src_mask=causal)
         return self.head(self.ln_f(x))
 
-# Step 7 - sft_loss (not yet solved)
-# TODO: implement
+# Step 7 - sft_loss
+import torch
+import torch.nn.functional as F
+
+
+def sft_loss(logits, ids, mask):
+    """Mean next-token cross-entropy over the targets whose mask is 1."""
+    pred = logits[:, :-1]                                  # (B, T-1, V): position t predicts token t+1
+    target = ids[:, 1:]                                    # (B, T-1)
+    m = mask[:, 1:].to(pred.dtype)                         # (B, T-1): 1 where the target was written by the model
+
+    ce = F.cross_entropy(
+        pred.reshape(-1, pred.size(-1)), target.reshape(-1), reduction="none"
+    ).view_as(target)                                      # (B, T-1)
+
+    return (ce * m).sum() / m.sum().clamp(min=1)
 
 # Step 8 - train_sft (not yet solved)
 # TODO: implement
