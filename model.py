@@ -300,8 +300,36 @@ def train_sft(model, ids, mask, steps, batch_size=32, lr=3e-3, generator=None):
         losses.append(loss.item())
     return losses
 
-# Step 9 - model_policy (not yet solved)
-# TODO: implement
+# Step 9 - model_policy
+import torch
+
+
+def model_policy(model, temperature=1.0, generator=None, max_new_tokens=8):
+    """Return policy(transcript) -> the model's next action as text, generated token by token."""
+    unk = STOI["<unk>"]
+    device = next(model.parameters(), torch.empty(0)).device
+
+    def policy(transcript):
+        ids = torch.tensor([[STOI.get(t, unk) for t in transcript.split()]], device=device)  # (1, T)
+        out = []
+        model.eval()
+        with torch.no_grad():
+            for _ in range(max_new_tokens):
+                window = ids[:, -model.block_size:]
+                logits = model(window)[:, -1]                  # (1, V)
+                if temperature == 0:
+                    nxt = logits.argmax(dim=-1, keepdim=True)  # (1, 1)
+                else:
+                    probs = F.softmax(logits / temperature, dim=-1)
+                    nxt = torch.multinomial(probs, 1, generator=generator)
+                ids = torch.cat([ids, nxt], dim=1)
+                tok = VOCAB[nxt.item()]
+                out.append(tok)
+                if tok in ("</call>", "</answer>"):
+                    break
+        return " ".join(out)
+
+    return policy
 
 # Step 10 - run_trials (not yet solved)
 # TODO: implement
