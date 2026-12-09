@@ -208,8 +208,30 @@ def collect_trajectories(tasks, stores, teacher):
             dropped += 1
     return kept, dropped
 
-# Step 5 - encode_trajectory (not yet solved)
-# TODO: implement
+# Step 5 - encode_trajectory
+def encode_trajectory(text, block_size=40):
+    """Token ids and a 0/1 loss mask (1 = written by the model), both padded to block_size."""
+    tokens = text.split()
+    if len(tokens) > block_size:
+        raise ValueError(f"{len(tokens)} tokens exceed block_size={block_size}")
+
+    unk, pad = STOI["<unk>"], STOI["<pad>"]
+    ids = [STOI.get(t, unk) for t in tokens]
+
+    mask = []
+    writing = False
+    for t in tokens:
+        if t in ("<call>", "<answer>"):      # the model starts writing
+            writing = True
+        elif t in ("<q>", "<result>"):       # given spans
+            writing = False
+        mask.append(1 if writing else 0)
+        if t in ("</call>", "</answer>"):    # the closing tag is still written by the model
+            writing = False
+
+    ids += [pad] * (block_size - len(ids))
+    mask += [0] * (block_size - len(mask))
+    return ids, mask
 
 # Step 6 - ToolLM (not yet solved)
 # TODO: implement
