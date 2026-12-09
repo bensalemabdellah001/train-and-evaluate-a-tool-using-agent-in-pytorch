@@ -126,8 +126,37 @@ def run_tool(name, args, store):
         return "error"
     return "error"
 
-# Step 2 - parse_action (not yet solved)
-# TODO: implement
+# Step 2 - parse_action
+def parse_action(text):
+    """Return the first action in text as a dict of type 'call', 'answer' or 'invalid'."""
+    tokens = text.split()
+    if not tokens:
+        return {"type": "invalid"}
+
+    first = tokens[0]
+    if first == "<call>":
+        close = "</call>"
+    elif first == "<answer>":
+        close = "</answer>"
+    else:
+        return {"type": "invalid"}
+
+    if close not in tokens:
+        return {"type": "invalid"}
+    body = tokens[1:tokens.index(close)]
+
+    # no other tag may appear between the opening tag and its closing tag
+    if any(t.startswith("<") for t in body):
+        return {"type": "invalid"}
+
+    if first == "<call>":
+        if len(body) < 1:
+            return {"type": "invalid"}
+        return {"type": "call", "name": body[0], "args": body[1:]}
+
+    if len(body) != 1:
+        return {"type": "invalid"}
+    return {"type": "answer", "value": body[0]}
 
 # Step 3 - run_episode (not yet solved)
 # TODO: implement
