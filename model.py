@@ -192,8 +192,21 @@ def run_episode(policy, task, store, max_calls=4):
     return {"status": status, "answer": answer, "correct": correct,
             "calls": calls, "transcript": transcript}
 
-# Step 4 - collect_trajectories (not yet solved)
-# TODO: implement
+# Step 4 - collect_trajectories
+def collect_trajectories(tasks, stores, teacher):
+    """Run the teacher on every task in its store; return (kept records, number dropped)."""
+    kept, dropped = [], 0
+    for task, store in zip(tasks, stores):
+        episode = run_episode(teacher, task, store)
+        if episode["correct"]:
+            kept.append({
+                "id": task["id"],
+                "question": task["question"],
+                "text": episode["transcript"],
+            })
+        else:
+            dropped += 1
+    return kept, dropped
 
 # Step 5 - encode_trajectory (not yet solved)
 # TODO: implement
