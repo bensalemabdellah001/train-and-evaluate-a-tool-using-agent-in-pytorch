@@ -425,6 +425,37 @@ def compare_checkpoints(old, new):
         "verdict": verdict,
     }
 
-# Step 14 - contamination_report (not yet solved)
-# TODO: implement
+# Step 14 - contamination_report
+from math import sqrt
+
+def _norm(q):
+    return " ".join(q.lower().split())
+
+
+def contamination_report(tasks, outcomes, train_questions):
+    """Score the tasks whose question is in the training data and the held-out tasks separately."""
+    train = {_norm(q) for q in train_questions}
+
+    rows = {"seen": [], "held_out": []}
+    for task, row in zip(tasks, outcomes):
+        side = "seen" if _norm(task["question"]) in train else "held_out"
+        rows[side].append(row)
+
+    report = {}
+    for side in ("seen", "held_out"):
+        if rows[side]:
+            s = score_with_se(rows[side])
+            report[side] = {"n": len(rows[side]), "score": s["score"], "se": s["se"]}
+        else:
+            report[side] = {"n": 0, "score": None, "se": None}
+
+    seen, held = report["seen"], report["held_out"]
+    gap = None
+    if seen["score"] is not None and held["score"] is not None:
+        gap = round(seen["score"] - held["score"], 4)
+    se_gap = None
+    if seen["se"] is not None and held["se"] is not None:
+        se_gap = round(sqrt(seen["se"] ** 2 + held["se"] ** 2), 4)
+
+    return {"seen": seen, "held_out": held, "gap": gap, "se_gap": se_gap}
 
