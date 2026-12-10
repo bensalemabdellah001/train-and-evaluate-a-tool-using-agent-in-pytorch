@@ -367,8 +367,32 @@ def pass_k(outcomes, k):
         "pass_hat_k": round(sum(all_ok) / len(outcomes), 4),
     }
 
-# Step 12 - score_with_se (not yet solved)
-# TODO: implement
+# Step 12 - score_with_se
+from math import sqrt
+def _sample_std(xs):
+    m = sum(xs) / len(xs)
+    return sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))
+
+def score_with_se(outcomes):
+    """{'score', 'se' (across tasks), 'seed_scores' (pass@1 per trial), 'seed_std'} for an outcome matrix."""
+
+    N = len(outcomes)                  # tasks
+    n = len(outcomes[0])               # trials
+
+    score = sum(sum(row) for row in outcomes) / (N * n)
+
+    seed_scores = [sum(row[j] for row in outcomes) / N for j in range(n)]
+    seed_std = _sample_std(seed_scores) if n > 1 else None
+
+    p = [sum(row) / n for row in outcomes]
+    se = _sample_std(p) / sqrt(N) if N > 1 else None
+
+    return {
+        "score": round(score, 4),
+        "se": None if se is None else round(se, 4),
+        "seed_scores": [round(s, 4) for s in seed_scores],
+        "seed_std": None if seed_std is None else round(seed_std, 4),
+    }
 
 # Step 13 - compare_checkpoints (not yet solved)
 # TODO: implement
