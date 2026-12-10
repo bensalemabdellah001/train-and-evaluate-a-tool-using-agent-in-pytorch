@@ -394,8 +394,36 @@ def score_with_se(outcomes):
         "seed_std": None if seed_std is None else round(seed_std, 4),
     }
 
-# Step 13 - compare_checkpoints (not yet solved)
-# TODO: implement
+# Step 13 - compare_checkpoints
+import math
+
+
+def compare_checkpoints(old, new):
+    """{'gap', 'se_paired', 'se_unpaired', 'verdict'} for two outcome matrices on the same tasks."""
+    N = len(old)
+    if len(new) != N or N < 2:
+        raise ValueError("need the same number (>= 2) of tasks in both matrices")
+
+    d = [sum(rn) / len(rn) - sum(ro) / len(ro) for ro, rn in zip(old, new)]
+    gap = sum(d) / N
+    s_d = sqrt(sum((x - gap) ** 2 for x in d) / (N - 1))
+    se_paired = s_d / sqrt(N)
+
+    se_unpaired = sqrt(score_with_se(old)["se"] ** 2 + score_with_se(new)["se"] ** 2)
+
+    if gap > 2 * se_paired:
+        verdict = "new is better"
+    elif gap < -2 * se_paired:
+        verdict = "new is worse"
+    else:
+        verdict = "cannot tell"
+
+    return {
+        "gap": round(gap, 4),
+        "se_paired": round(se_paired, 4),
+        "se_unpaired": round(se_unpaired, 4),
+        "verdict": verdict,
+    }
 
 # Step 14 - contamination_report (not yet solved)
 # TODO: implement
