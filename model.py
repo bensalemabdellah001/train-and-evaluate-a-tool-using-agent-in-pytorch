@@ -341,8 +341,31 @@ def run_trials(policy, tasks, store, n_trials, max_calls=4):
             outcomes[i][j] = 1 if episode["correct"] else 0
     return outcomes
 
-# Step 11 - pass_k (not yet solved)
-# TODO: implement
+# Step 11 - pass_k
+from math import comb
+
+
+def pass_k(outcomes, k):
+    """{'pass_at_k': at least one of k trials succeeds, 'pass_hat_k': all k succeed}, averaged over tasks."""
+    if not outcomes:
+        raise ValueError("empty outcomes")
+    n = len(outcomes[0])
+    if any(len(row) != n for row in outcomes):
+        raise ValueError("rows differ in length")
+    if not 1 <= k <= n:
+        raise ValueError("need 1 <= k <= n")
+
+    total = comb(n, k)
+    at_least_one, all_ok = [], []
+    for row in outcomes:
+        c = sum(row)
+        at_least_one.append(1 - comb(n - c, k) / total)
+        all_ok.append(comb(c, k) / total)
+
+    return {
+        "pass_at_k": round(sum(at_least_one) / len(outcomes), 4),
+        "pass_hat_k": round(sum(all_ok) / len(outcomes), 4),
+    }
 
 # Step 12 - score_with_se (not yet solved)
 # TODO: implement
