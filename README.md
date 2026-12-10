@@ -1,30 +1,112 @@
 # Train and Evaluate a Tool-Using Agent in PyTorch
 
-Train a small language model to use tools, run it as an agent, and measure how good it really is. Write a calculator and a lookup tool, a text format for tool calls, and the loop that parses a call, runs the tool and feeds the result back, with a checker for the final answer. Collect trajectories from a teacher, keep the ones the checker accepts, and fine-tune a small transformer on them with the tool outputs masked out of the loss. Then run the model as the agent with sampling and evaluate it over repeated trials: pass@k next to pass^k, a standard error on every score, a paired comparison of two checkpoints, a split between tasks seen in training and held-out tasks, and a rerun after the environment changes.
+[![Tests](https://github.com/bensalemabdellah001/train-and-evaluate-a-tool-using-agent-in-pytorch/actions/workflows/tests.yml/badge.svg)](https://github.com/bensalemabdellah001/train-and-evaluate-a-tool-using-agent-in-pytorch/actions/workflows/tests.yml)
+
+A small language model trained from scratch to use tools, then evaluated with the full benchmark machinery: repeated trials, pass@k vs pass^k, standard errors, paired checkpoint comparison, contamination split, and a rerun after the environment changes.
+
+The protocol is entirely text-based: the model emits `<call> tool args </call>` tokens, the harness executes the tool and appends `<result> … </result>`, and the model continues until it emits `<answer> value </answer>`. Training uses rejection-sampled SFT with the loss masked to zero on tool-output tokens, so the model only learns to generate its own actions.
+
+## What it builds
+
+| Component | Where |
+|---|---|
+| `run_tool` — calculator and store-lookup | `model.py` |
+| `parse_action` — text → `{type, name, args}` | `model.py` |
+| `run_episode` — policy loop with budget | `model.py` |
+| `collect_trajectories` — teacher + checker | `model.py` |
+| `encode_trajectory` — token ids + loss mask | `model.py` |
+| `ToolLM` — causal transformer | `model.py` |
+| `sft_loss` — masked next-token cross-entropy | `model.py` |
+| `train_sft` — AdamW batched training | `model.py` |
+| `model_policy` — autoregressive sampling | `model.py` |
+| `run_trials` — repeated evaluation | `model.py` |
+| `pass_k` — pass@k and pass^k | `model.py` |
+| `score_with_se` — score + standard errors | `model.py` |
+| `compare_checkpoints` — paired significance | `model.py` |
+| `contamination_report` — seen vs held-out | `model.py` |
 
 ## How to run
 
 ```bash
+# install (CPU-only torch for speed; remove --index-url for a GPU build)
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install numpy
+
+# full training + evaluation run (~2 min on CPU)
 python scaffold.py
+
+# tests
+pip install pytest
+pytest -q
 ```
 
-## Steps
+## Results
 
-- [x] **1.** run_tool
-- [x] **2.** parse_action
-- [x] **3.** run_episode
-- [x] **4.** collect_trajectories
-- [x] **5.** encode_trajectory
-- [x] **6.** ToolLM
-- [x] **7.** sft_loss
-- [x] **8.** train_sft
-- [x] **9.** model_policy
-- [x] **10.** run_trials
-- [x] **11.** pass_k
-- [x] **12.** score_with_se
-- [x] **13.** compare_checkpoints
-- [x] **14.** contamination_report
+Numbers produced by running `python scaffold.py` once with the fixed seed in `scaffold.py`.
+
+**Key result — held-out generalisation (the central metric):**
+
+The tool user achieves 0.904 on tasks it never saw in training, compared to 0.933 on seen tasks. The gap (+0.029 ± 0.062 SE) is not statistically significant, which means the model genuinely learned the tool protocol rather than memorising training answers. The memoriser, trained with a fixed warehouse for every trajectory, achieves only 0.700 on held-out tasks — a significant drop of 0.271 ± 0.068.
+
+| Agent | seen score (n=30) | held-out score (n=30) | gap |
+|---|---|---|---|
+| tool user | 0.933 | **0.904** | +0.029 ± 0.062 |
+| memoriser | 0.971 | **0.700** | +0.271 ± 0.068 |
 
 ---
 
-Built on Deep-ML.
+**Training** (300 tasks, 10 % teacher error rate, rejection-sampled):
+
+| | |
+|---|---|
+| Tasks generated | 300 |
+| Trajectories kept | 220 |
+| Trajectories dropped | 80 |
+| Loss on model tokens (start → 700 steps) | 3.39 → 0.000 |
+| Loss on tool outputs (never a target) | 13.39 |
+
+The loss on tool outputs (13.39) is high by design: those tokens are excluded from the training objective by the mask, so the model never updates its weights to predict them. The number simply reflects the cross-entropy of a randomly-initialised model predicting integers it has never been trained on.
+
+**Benchmark** (60 tasks, 8 trials, temperature 1.0):
+
+| Checkpoint | score | ± SE | seed-to-seed std |
+|---|---|---|---|
+| step 250 | 0.573 | 0.040 | 0.048 |
+| step 600 | 0.881 | 0.040 | 0.011 |
+| step 700 | 0.919 | 0.031 | 0.019 |
+
+**pass@k vs pass^k** (step 700):
+
+| k | pass@k | pass^k |
+|---|---|---|
+| 1 | 0.919 | 0.919 |
+| 2 | 0.940 | 0.898 |
+| 4 | 0.946 | 0.866 |
+| 8 | 0.950 | 0.817 |
+
+**Checkpoint comparison** (paired t-test analogue):
+
+| Old → New | gap | paired SE | verdict |
+|---|---|---|---|
+| 250 → 700 | +0.346 | 0.034 | new is better |
+| 600 → 700 | +0.037 | 0.032 | cannot tell |
+
+**Robustness** (same questions, different warehouse stocks):
+
+| Agent | training warehouse | after restock |
+|---|---|---|
+| tool user | 0.919 | 0.950 |
+| memoriser | 0.835 | 0.375 |
+
+**Tool-call budget** — tool user with max 2 calls instead of 4: **0.633**
+
+## Limitations
+
+- **Toy scale.** The transformer has one layer, d_model = 48, and a 141-token vocabulary. It is not a general-purpose model.
+- **Synthetic tasks.** Questions are arithmetic or stock-lookup puzzles generated by a scripted teacher. The teacher also supplies all training trajectories; there is no human data.
+- **Exact-match contamination check.** The overlap between training and benchmark is detected by normalised string equality only. Semantic paraphrases are not detected.
+- **Single environment.** The store (`STORE`) is a fixed dictionary of 20 items. Generalisation to genuinely novel tools or schemas is not tested.
+
+## Credit
+
+Task design and starter data from the [Deep-ML](https://deep-ml.com) exercise "Train and Evaluate a Tool-Using Agent in PyTorch".

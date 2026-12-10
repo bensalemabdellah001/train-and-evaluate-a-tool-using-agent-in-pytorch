@@ -305,7 +305,10 @@ import torch
 
 
 def model_policy(model, temperature=1.0, generator=None, max_new_tokens=8):
-    """Return policy(transcript) -> the model's next action as text, generated token by token."""
+    """Return policy(transcript) -> the model's next action as text, generated token by token.
+
+    At temperature=0 the generator is ignored; argmax is deterministic without it.
+    """
     unk = STOI["<unk>"]
     device = next(model.parameters(), torch.empty(0)).device
 
@@ -409,6 +412,7 @@ def compare_checkpoints(old, new):
     s_d = sqrt(sum((x - gap) ** 2 for x in d) / (N - 1))
     se_paired = s_d / sqrt(N)
 
+    # N >= 2 is enforced above, so score_with_se always returns a float (not None) for se here
     se_unpaired = sqrt(score_with_se(old)["se"] ** 2 + score_with_se(new)["se"] ** 2)
 
     if gap > 2 * se_paired:
